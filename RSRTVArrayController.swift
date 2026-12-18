@@ -85,33 +85,27 @@ public class RSRTVArrayController: NSArrayController, NSTableViewDelegate, NSTab
 
     func copyObjectsInArrangedObjects(from indexSet: IndexSet, to insertIndex: Int) {
         guard let objects = arrangedObjects as? [AnyObject] else { return }
-        var aboveInsertIndexCount = 0
+        // Swift's array is a snapshot, so source indexes never shift during insertion.
         for copyFromIndex in indexSet.reversed() {
-            let copyIndex = copyFromIndex >= insertIndex ? copyFromIndex + aboveInsertIndexCount : copyFromIndex
-            if let object = objects[copyIndex] as? NSCopying {
+            if let object = objects[copyFromIndex] as? NSCopying {
                 insert(object.copy(with: nil), atArrangedObjectIndex: insertIndex)
             }
-            if copyFromIndex >= insertIndex { aboveInsertIndexCount += 1 }
         }
     }
 
     func moveObjectsInArrangedObjects(from indexSet: IndexSet, to insertIndex: Int) {
         guard let objects = arrangedObjects as? [AnyObject] else { return }
-        var insertIndex = insertIndex
-        var aboveInsertIndexCount = 0
-        for thisIndex in indexSet.reversed() {
-            let removeIndex: Int
-            if thisIndex >= insertIndex {
-                removeIndex = thisIndex + aboveInsertIndexCount
-                aboveInsertIndexCount += 1
-            } else {
-                removeIndex = thisIndex
-                insertIndex -= 1
-            }
-                let object = objects[removeIndex]
-                remove(atArrangedObjectIndex: removeIndex)
-                insert(object, atArrangedObjectIndex: insertIndex)
-                }
+        let movedObjects = indexSet.map { objects[$0] }
+        let destination = insertIndex - rowsAboveRow(insertIndex, in: indexSet)
+
+        // Capture the selection before changing any rows, then remove from the end
+        // so that the remaining source indexes stay valid.
+        for index in indexSet.reversed() {
+            remove(atArrangedObjectIndex: index)
+        }
+        for (offset, object) in movedObjects.enumerated() {
+            insert(object, atArrangedObjectIndex: destination + offset)
+        }
     }
 
     func rowsAboveRow(_ row: Int, in indexSet: IndexSet) -> Int {
