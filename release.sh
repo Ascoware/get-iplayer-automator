@@ -1,4 +1,5 @@
 #!/bin/bash -x
+set -e
 
 PROJECT_NAME="Get iPlayer Automator"
 PROJECT_DIR=$(pwd)
@@ -89,9 +90,22 @@ fi
 ARCHIVE_NAME="$PROJECT_NAME.v${CFBundleShortVersionString}.b${CFBundleVersion}.zip"
 ditto -c -k --keepParent -rsrc "$PROJECT_NAME.app" "../$ARCHIVE_NAME"
 cd ..
-xcrun notarytool submit "$ARCHIVE_NAME" \
-                 --keychain-profile "get-iplayer-automator-notary" \
-                 --wait
+NOTARY_RESULT="${ARCHIVE_NAME%.zip}.notary.json"
+if ! xcrun notarytool submit "$ARCHIVE_NAME" \
+                  --keychain-profile "get-iplayer-automator-notary" \
+                  --wait --output-format json > "$NOTARY_RESULT"; then
+    cat "$NOTARY_RESULT" >&2
+    echo "ERROR: Notarization submission failed; aborting before stapling or signing the release."
+    exit 1
+fi
+cat "$NOTARY_RESULT"
+NOTARY_STATUS=$(/usr/bin/plutil -extract status raw -o - "$NOTARY_RESULT")
+if [ "$NOTARY_STATUS" != "Accepted" ]; then
+    NOTARY_ID=$(/usr/bin/plutil -extract id raw -o - "$NOTARY_RESULT")
+    echo "ERROR: Notarization status is '$NOTARY_STATUS'; aborting."
+    echo "Inspect the rejection: xcrun notarytool log '$NOTARY_ID' --keychain-profile get-iplayer-automator-notary"
+    exit 1
+fi
 
 ditto -x -k "$ARCHIVE_NAME" .
 
